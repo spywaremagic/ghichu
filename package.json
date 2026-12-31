@@ -1,0 +1,17 @@
+{
+  "name": "ghichu-tinyasr",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GhiChữ — ghi âm hoặc tải tệp audio/video để chuyển giọng nói tiếng Việt và English thành văn bản ngay trên trình duyệt, chạy bằng tinyasr WebAssembly.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node tests/summarize.test.mjs && node tests/mp4decode.test.mjs && node tests/e2e.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.56.1"
+  }
+}
