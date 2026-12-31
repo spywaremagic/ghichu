@@ -1,0 +1,4 @@
+# GhiChu is a plain static site: no build step, publish the repository root.
+[build]
+  command = ""
+  publish = "."
