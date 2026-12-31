@@ -1,4 +1,7 @@
 node_modules/
+.env
+.env.*
+!.env.example
 .superpowers/
 tests/*.png
 .DS_Store

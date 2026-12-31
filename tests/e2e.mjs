@@ -89,6 +89,8 @@ try {
     await page.locator("#summary-close").click();
     assert.equal(await page.locator("#summary-box").isHidden(), true, "Đóng phải ẩn khung tóm tắt");
 
+    assert.equal(await page.locator("#send-notebook").isDisabled(), false, "Nút NotebookLM phải dùng được khi đã có bản ghi");
+
     // Sao chép, tải .txt, nghe lại từ đầu
     await page.locator("#copy").click();
     await page.waitForTimeout(300);

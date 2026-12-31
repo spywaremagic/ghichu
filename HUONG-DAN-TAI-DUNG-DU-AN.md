@@ -45,6 +45,9 @@ models/                     vi.tzf.gz (36,8 MB), en-ru-uk.tzf.gz (33,4 MB),
                             silero_vad.onnx.gz, tinylid.bin.gz, tinypar.tpar.gz
 server.mjs                  Server tĩnh local (cổng mặc định 4173: `npm start` hoặc `node server.mjs <cổng>`)
 sw.js                       Service worker thêm COOP/COEP cho static host
+_headers, netlify.toml      Cấu hình Netlify: header bảo mật/cache + xuất bản tĩnh thư mục gốc
+netlify/functions/
+  notebooklm.mjs            Hàm máy chủ cầu nối Gemini Notebook API (giữ bí mật OAuth ở máy chủ)
 package.json                scripts: start, test (devDependency: playwright-core)
 tests/
   e2e.mjs                   Kiểm thử tự động 4 kịch bản (xem mục 6)
@@ -160,3 +163,38 @@ Tạo lại dữ liệu mẫu nếu thiếu: `python tests/make_fixtures.py` r�
 - Một số codec video lạ mà Web Audio không giải mã được sẽ báo lỗi rõ ràng (không crash).
 - Không dịch thuật/xuất SRT/DOCX và không đồng bộ giữa thiết bị — cố ý để giữ app gọn. (Tóm tắt trích xuất on-device đã có từ 2026-12-31; tóm tắt diễn đạt lại bằng LLM on-device chưa làm.)
 - Model khác ngoài vi/en (30+ model upstream) chưa đưa vào — chỉ cần thêm tệp vào `models/` và mục trong `MODELS`/`AUTO_TO_MODEL` ở `assets/app.js`.
+
+## 10. Tích hợp Gemini Notebook (NotebookLM) — Mức 2
+
+Nút **NotebookLM** ở đầu panel bản ghi gửi toàn bộ văn bản đã chuyển (kèm bản tóm tắt trích xuất nếu có)
+vào một notebook mới trên tài khoản Google của người dùng, qua Netlify Function
+`netlify/functions/notebooklm.mjs` gọi Gemini Notebook API chính thức
+(`notebook.googleapis.com/v1`, Public Preview): tạo notebook → thêm nguồn Markdown
+(`text_content`, giới hạn 1 MB) → trả link `https://notebook.google.com/notebook/{id}` để mở và
+hỏi/học tiếp trên giao diện Gemini Notebook. API ở giai đoạn này **chưa có endpoint hỏi đáp/tóm tắt
+từ xa** nên app không lấy được câu trả lời về tự động. Bí mật đăng nhập chỉ nằm trong biến môi trường
+của Netlify, không bao giờ nằm trong mã nguồn trình duyệt hay GitHub.
+
+### Phần chủ tài khoản tự thiết lập một lần
+
+1. Đăng nhập https://notebook.google.com bằng **tài khoản Google cá nhân** ít nhất một lần
+   (tài khoản Workspace bị API từ chối 403 trong giai đoạn Public Preview).
+2. Vào https://console.cloud.google.com → tạo project (hoặc dùng project sẵn có) → **APIs & Services →
+   Library** → bật **Gemini Notebook API** (`notebook.googleapis.com`).
+3. **APIs & Services → OAuth consent screen**: chọn External, đặt tên app (ví dụ `Ghichu`), thêm chính
+   bạn vào **Test users**. Ở mục Scopes thêm:
+   `https://www.googleapis.com/auth/notebook` và `https://www.googleapis.com/auth/cloud-platform`.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID**, loại **Desktop app**,
+   ghi lại Client ID và Client Secret.
+5. Lấy **refresh token** bằng Google Cloud CLI (theo quickstart chính thức): cài `gcloud`, chạy
+   `gcloud auth application-default login --scopes="https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/notebook"`
+   và đăng nhập bằng đúng tài khoản cá nhân ở bước 1; sau đó mở tệp
+   `%APPDATA%\gcloud\application_default_credentials.json` (Windows) và chép trường `refresh_token`.
+6. Trong Netlify: **Site configuration → Environment variables** → thêm 4 biến
+   `GOOGLE_PROJECT_ID`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`
+   (xem `.env.example` — tuyệt đối không điền giá trị thật vào tệp trong repo), rồi **Deploys →
+   Trigger deploy → Deploy site** để hàm nhận biến mới.
+
+Chưa cấu hình đủ 4 biến thì hàm trả `503 not_configured` và app báo rõ cần thiết lập những gì. Lưu ý khi
+bấm nút, văn bản bản ghi được gửi tới Google — đây là đánh đổi cố ý của Mức 2 so với triết lý on-device
+của phần nhận dạng và tóm tắt trích xuất.

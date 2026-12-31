@@ -96,6 +96,7 @@ function refreshControls() {
   $("copy").disabled = !has || working || rec;
   $("download").disabled = !has || working || rec;
   $("summarize").disabled = !has || working || rec;
+  $("send-notebook").disabled = !has || working || rec;
   $("clear").disabled = !has || working || rec;
   $("save").hidden = !(state.recAudio.length > 0 && !rec && !working && !state.fileMode);
 }
@@ -720,6 +721,43 @@ function makeSummary() {
     ? `Bản ghi chỉ có ${r.total} câu nên giữ nguyên toàn bộ.`
     : `Đã tóm tắt: giữ ${r.kept}/${r.total} câu quan trọng nhất.`, "ok");
 }
+// ---------- Đưa bản ghi vào Gemini Notebook (NotebookLM) qua Netlify Function ----------
+function transcriptMarkdown() {
+  const title = `GhiChữ ${fileStamp()}`;
+  let md = `# ${title}\n\n${transcriptText()}`;
+  if (state.summaryText) md += `\n\n---\n\n## Tóm tắt sơ bộ (trích xuất trên thiết bị)\n\n${state.summaryText}`;
+  return { title, markdown: md };
+}
+async function sendToNotebook() {
+  if (!transcriptText()) {
+    setStatus("Chưa có bản ghi để đưa vào Gemini Notebook. Hãy ghi âm hoặc tải tệp trước.", "error");
+    return;
+  }
+  const { title, markdown } = transcriptMarkdown();
+  setStatus("Đang đưa bản ghi vào Gemini Notebook…", "busy");
+  let res, data;
+  try {
+    res = await fetch("/.netlify/functions/notebooklm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, markdown }),
+    });
+    data = await res.json().catch(() => ({}));
+  } catch {
+    setStatus("Không liên hệ được hàm máy chủ Gemini Notebook. Bản chạy local/GitHub Pages không có hàm này — hãy mở bản Netlify sau khi đã cấu hình biến môi trường.", "error");
+    return;
+  }
+  if (res.status === 503) {
+    setStatus("Gemini Notebook chưa được cấu hình trên máy chủ này: quản trị viên cần đặt GOOGLE_PROJECT_ID, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET và GOOGLE_REFRESH_TOKEN trong Netlify rồi triển khai lại (xem HUONG-DAN-TAI-DUNG-DU-AN.md).", "error");
+    return;
+  }
+  if (!res.ok || !data.url) {
+    setStatus("Đưa vào Gemini Notebook thất bại: " + (data.detail || data.error || `HTTP ${res.status}`), "error");
+    return;
+  }
+  setStatus(`Đã đưa vào Gemini Notebook (nguồn đang được xử lý): ${data.url}`, "ok");
+  window.open(data.url, "_blank", "noopener,noreferrer");
+}
 
 // ---------- Trình phát & phát lại từng từ ----------
 function setPlayer(src, pi = null, video = false, label = "Bản nghe") {
@@ -1181,6 +1219,7 @@ function initApp() {
   $("download").addEventListener("click", downloadTranscript);
   $("clear").addEventListener("click", clearTranscript);
   $("summarize").addEventListener("click", makeSummary);
+  $("send-notebook").addEventListener("click", sendToNotebook);
   $("summary-close").addEventListener("click", hideSummary);
   $("summary-copy").addEventListener("click", async () => {
     if (!state.summaryText) return;
